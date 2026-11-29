@@ -140,12 +140,8 @@ jobs:
         if: ${{ inputs.runs-on-self-hosted }}
         shell: bash
         run: |
-          test -S /var/run/docker.sock || {
-            echo 'Docker socket is unavailable on this self-hosted runner.' >&2
-            exit 1
-          }
           docker version
-          docker buildx version
+          docker buildx inspect --bootstrap
           df -h .
 
       - name: Record runner contract

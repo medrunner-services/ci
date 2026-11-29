@@ -217,6 +217,12 @@ jobs:
 
 For standalone static portals, use the [Pages caller example](../examples/pages-portal.yml) and [Pages delivery guide](pages-delivery.md). The caller reuses Node validation and semantic release, selects its branch/environment, and invokes one shared build/deploy workflow. PRs validate; merges deploy automatically without infrastructure provisioning or dynamic previews.
 
+## Self-hosted container endpoints
+
+Container verification and publication use the Docker client's configured endpoint, including an injected `DOCKER_HOST` or Docker context.
+Their self-hosted preflight checks the Docker API and bootstraps the selected Buildx builder; remote endpoints do not require a local `/var/run/docker.sock`.
+This supports a builder created through the runner's injected KubeDock endpoint while retaining the same BuildKit secret mounts for private dependencies.
+
 ## Version-derived images
 
 Every publish job passes the release outputs directly to the GHCR workflow.
