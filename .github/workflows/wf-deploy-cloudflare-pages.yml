@@ -3,6 +3,18 @@ name: Build and deploy Cloudflare Pages
 on:
   workflow_call:
     inputs:
+      runs-on:
+        description: Single runner label used when runs-on-json is empty.
+        type: string
+        default: ubuntu-latest
+      runs-on-json:
+        description: JSON runner-label array that overrides runs-on when set.
+        type: string
+        default: ""
+      runs-on-self-hosted:
+        description: Enables self-hosted runner preflight diagnostics.
+        type: boolean
+        default: false
       environment-name:
         required: true
         type: string
@@ -68,7 +80,7 @@ permissions: {}
 jobs:
   deploy:
     if: ${{ github.event_name != 'pull_request' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runs-on-json || format('[{0}]', toJSON(inputs.runs-on || 'ubuntu-latest'))) }}
     timeout-minutes: 20
     environment:
       name: ${{ inputs.environment-name }}
@@ -100,6 +112,10 @@ jobs:
         with:
           node-version: ${{ inputs.node-version }}
           package-manager-cache: false
+
+      - name: Self-hosted preflight
+        if: ${{ inputs.runs-on-self-hosted }}
+        run: df -h .
 
       - name: Set up pnpm
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0

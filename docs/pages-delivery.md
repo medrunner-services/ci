@@ -20,6 +20,9 @@ The Node test workflow remains backward compatible: npm by default, existing scr
 
 Required input: `environment-name`.
 
+Runner inputs match the other reusable workflows: `runs-on` defaults to `ubuntu-latest`, `runs-on-json` optionally overrides it with a JSON label array, and `runs-on-self-hosted` enables preflight diagnostics.
+Callers can supply their selected runner and matching self-hosted flag for Pages delivery.
+
 Optional inputs: `branch` (triggering branch), `production-branch` (`main`), `source-ref` (triggering commit), `version`, `node-version` (`24.x`), `package-manager` (`pnpm`), `working-directory` (`.`), `private-packages` (`false`), `npm-scope` (`@medrunner-services`), `build-script` (`build`), `public-env-map` (`{}`), `required-public-env` (`[]`), and `wrangler-version` (`4.148.0`).
 
 Outputs: `deployment-url`, `alias-url`, and `version`.
