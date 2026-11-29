@@ -12,6 +12,10 @@ on:
       runs-on-self-hosted:
         type: boolean
         default: false
+      buildkit-endpoint:
+        description: Optional remote BuildKit endpoint; empty uses the runner's configured Docker endpoint.
+        type: string
+        default: ""
       environment-name:
         type: string
         default: publish-ghcr
@@ -65,6 +69,7 @@ jobs:
       image-digest: ${{ steps.build.outputs.digest }}
       image-reference: ${{ inputs.image }}@${{ steps.build.outputs.digest }}
     env:
+      BUILDKIT_ENDPOINT: ${{ inputs.buildkit-endpoint }}
       NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN || github.token }}
     steps:
       - name: Validate release and build inputs
@@ -149,12 +154,15 @@ jobs:
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver: ${{ env.BUILDKIT_ENDPOINT != '' && 'remote' || 'docker-container' }}
+          endpoint: ${{ env.BUILDKIT_ENDPOINT }}
 
       - name: Preflight self-hosted runner
         if: ${{ inputs.runs-on-self-hosted }}
         shell: bash
         run: |
-          docker version
+          if [[ -z "$BUILDKIT_ENDPOINT" ]]; then docker version; fi
           docker buildx inspect --bootstrap
           df -h .
 

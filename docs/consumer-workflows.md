@@ -221,7 +221,13 @@ For standalone static portals, use the [Pages caller example](../examples/pages-
 
 Container verification and publication use the Docker client's configured endpoint, including an injected `DOCKER_HOST` or Docker context.
 Their self-hosted preflight checks the Docker API and bootstraps the selected Buildx builder; remote endpoints do not require a local `/var/run/docker.sock`.
-This supports a builder created through the runner's injected KubeDock endpoint while retaining the same BuildKit secret mounts for private dependencies.
+The Docker API check does not establish whether its sandbox permits the mount operations required by BuildKit.
+
+Set `buildkit-endpoint` to use a dedicated BuildKit service with the Buildx `remote` driver instead.
+This mode checks the remote builder without requiring a Docker daemon; an empty endpoint retains the Docker-backed behavior.
+The caller owns endpoint selection and must have network access to its builder.
+When KubeDock disallows BuildKit mounts, retain it for test containers and select a dedicated BuildKit endpoint for image builds.
+Private dependencies retain their BuildKit secret mounts in either builder mode.
 
 ## Version-derived images
 

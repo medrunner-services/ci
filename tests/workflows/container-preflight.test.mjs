@@ -41,6 +41,7 @@ esac
       PATH: root + delimiter + process.env.PATH,
       DOCKER_HOST: 'tcp://kubedock.example.invalid:2475',
       DOCKER_CONTEXT: '',
+      BUILDKIT_ENDPOINT: '',
       DOCKER_CALLS: join(root, 'docker-calls').replaceAll('\\', '/'),
       FAIL_DOCKER: 'false',
       FAIL_BUILDER: 'false',
@@ -51,6 +52,28 @@ esac
 }
 
 for (const file of ['wf-verify-container.yml', 'wf-publish-container.yml']) {
+  test(file + ' selects remote BuildKit only when an endpoint is supplied', () => {
+    const workflow = parse(readFileSync(new URL('../../.github/workflows/' + file, import.meta.url), 'utf8'));
+    assert.equal(workflow.on.workflow_call.inputs['buildkit-endpoint'].default, '');
+    const setup = Object.values(workflow.jobs)[0].steps.find(step => step.name === 'Set up Docker Buildx');
+    const evaluate = (expression, endpoint) => new Function('env', 'return (' + expression.slice(3, -2) + ')')({ BUILDKIT_ENDPOINT: endpoint });
+    assert.equal(evaluate(setup.with.driver, ''), 'docker-container');
+    assert.equal(evaluate(setup.with.driver, 'tcp://buildkit.example.invalid:1234'), 'remote');
+    assert.equal(evaluate(setup.with.endpoint, 'tcp://buildkit.example.invalid:1234'), 'tcp://buildkit.example.invalid:1234');
+  });
+
+  test(file + ' accepts remote BuildKit without a Docker daemon', t => {
+    const result = preflight(t, file, { BUILDKIT_ENDPOINT: 'tcp://buildkit.example.invalid:1234', FAIL_DOCKER: 'true' });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(result.calls, ['buildx inspect --bootstrap']);
+  });
+
+  test(file + ' rejects an unavailable remote BuildKit builder', t => {
+    const result = preflight(t, file, { BUILDKIT_ENDPOINT: 'tcp://buildkit.example.invalid:1234', FAIL_BUILDER: 'true' });
+    assert.equal(result.status, 72, result.stderr);
+    assert.deepEqual(result.calls, ['buildx inspect --bootstrap']);
+  });
+
   test(file + ' accepts a working TCP Docker endpoint without checking a local socket', t => {
     const result = preflight(t, file);
     assert.equal(result.status, 0, result.stderr);
