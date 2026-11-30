@@ -225,6 +225,9 @@ The Docker API check does not establish whether its sandbox permits the mount op
 
 Set `buildkit-endpoint` to use a dedicated BuildKit service with the Buildx `remote` driver instead.
 This mode checks the remote builder without requiring a Docker daemon; an empty endpoint retains the Docker-backed behavior.
+Remote publication clears an injected test Docker endpoint before registry authentication and Buildx setup.
+The existing login action authenticates the client directly with GHCR, and the remote BuildKit server builds and pushes using its Buildx session credentials.
+Image metadata uses the checked-out immutable release tag, including when publication is retried from a newer workflow revision.
 The caller owns endpoint selection and must have network access to its builder.
 When KubeDock disallows BuildKit mounts, retain it for test containers and select a dedicated BuildKit endpoint for image builds.
 Private dependencies retain their BuildKit secret mounts in either builder mode.
