@@ -219,6 +219,10 @@ For standalone static portals, use the [Pages caller example](../examples/pages-
 
 ## Self-hosted container endpoints
 
+For .NET tests that invoke `pwsh`, set `powershell-version: 7.6.6` on the `wf-test-dotnet.yml` caller.
+The workflow installs and verifies the exact PowerShell tool version without administrator privileges before running tests.
+Omit the input to use the runner's existing tools.
+
 Container verification and publication use the Docker client's configured endpoint, including an injected `DOCKER_HOST` or Docker context.
 Their self-hosted preflight checks the Docker API and bootstraps the selected Buildx builder; remote endpoints do not require a local `/var/run/docker.sock`.
 The Docker API check does not establish whether its sandbox permits the mount operations required by BuildKit.

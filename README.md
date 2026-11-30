@@ -8,6 +8,9 @@ See the [consumer templates](docs/consumer-workflows.md) for copy-ready API, MED
 See [Node sites and Cloudflare Pages](docs/pages-delivery.md) for PR validation and simple versioned build/deploy delivery.
 See [package delivery](docs/package-delivery.md) for semantic-release followed by npm or GitHub Packages publication on caller-defined channels.
 
+The .NET test workflow accepts an optional `powershell-version` for suites that launch `pwsh`.
+It installs that exact PowerShell .NET tool version in the job's temporary directory after SDK setup; an empty value keeps the existing behavior.
+
 ## Local validation
 
 Run the inline Pages/Node workflow contract tests:
