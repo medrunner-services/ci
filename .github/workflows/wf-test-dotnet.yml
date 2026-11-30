@@ -28,6 +28,11 @@ on:
         required: false
         type: string
         default: ""
+      redis-version:
+        description: Optional Redis server version for job-local process fixtures; empty skips installation.
+        required: false
+        type: string
+        default: ""
       target:
         description: Repository-relative solution or project path to restore, build, and test.
         required: true
@@ -81,6 +86,21 @@ jobs:
           dotnet tool install PowerShell --version "$POWERSHELL_VERSION" --tool-path "$tool_path"
           echo "$tool_path" >> "$GITHUB_PATH"
           "$tool_path/pwsh" -NoLogo -NoProfile -NonInteractive -Command '$PSVersionTable.PSVersion.ToString()'
+
+      - name: Setup Redis archive support
+        if: ${{ inputs.redis-version != '' }}
+        run: |
+          if ! command -v zstd >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends zstd
+          fi
+
+      - name: Setup Redis
+        if: ${{ inputs.redis-version != '' }}
+        uses: shogo82148/actions-setup-redis@150906fab87a5a47389690ecfe185c93119ae5dc # v1
+        with:
+          redis-version: ${{ inputs.redis-version }}
+          auto-start: 'false'
 
       - name: Validate inputs
         env:

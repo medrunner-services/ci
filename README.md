@@ -10,6 +10,8 @@ See [package delivery](docs/package-delivery.md) for semantic-release followed b
 
 The .NET test workflow accepts an optional `powershell-version` for suites that launch `pwsh`.
 It installs that exact PowerShell .NET tool version in the job's temporary directory after SDK setup; an empty value keeps the existing behavior.
+Set `redis-version` to install exact Redis binaries for an owned process fixture, without automatically starting a server.
+Both inputs are optional and work with hosted or self-hosted Linux runners.
 
 ## Local validation
 

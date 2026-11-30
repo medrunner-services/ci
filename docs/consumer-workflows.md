@@ -222,6 +222,9 @@ For standalone static portals, use the [Pages caller example](../examples/pages-
 For .NET tests that invoke `pwsh`, set `powershell-version: 7.6.6` on the `wf-test-dotnet.yml` caller.
 The workflow installs and verifies the exact PowerShell tool version without administrator privileges before running tests.
 Omit the input to use the runner's existing tools.
+For a job-local Redis process fixture, also set `redis-version: 8.2.5`.
+The pinned setup action verifies its archive checksum and exports the Redis binary directory on PATH, with automatic server startup disabled.
+The workflow installs the archive extractor if the minimal runner lacks it; the fixture owns ports, credentials, process lifetime and cleanup.
 
 Container verification and publication use the Docker client's configured endpoint, including an injected `DOCKER_HOST` or Docker context.
 Their self-hosted preflight checks the Docker API and bootstraps the selected Buildx builder; remote endpoints do not require a local `/var/run/docker.sock`.

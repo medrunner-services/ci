@@ -10,6 +10,19 @@ const workflow = parse(readFileSync(new URL('../../.github/workflows/wf-test-dot
 const steps = workflow.jobs.test.steps;
 const setup = steps.find(step => step.name === 'Setup PowerShell');
 
+test('Redis tooling is opt-in, pinned, and leaves server lifetime to the fixture', () => {
+  assert.equal(workflow.on.workflow_call.inputs['redis-version'].default, '');
+  const redis = steps.find(step => step.name === 'Setup Redis');
+  const archive = steps.find(step => step.name === 'Setup Redis archive support');
+  assert.equal(redis.if, "${{ inputs.redis-version != '' }}");
+  assert.equal(archive.if, redis.if);
+  assert.equal(redis.uses, 'shogo82148/actions-setup-redis@150906fab87a5a47389690ecfe185c93119ae5dc');
+  assert.equal(redis.with['redis-version'], '${{ inputs.redis-version }}');
+  assert.equal(redis.with['auto-start'], 'false');
+  assert.ok(steps.indexOf(archive) < steps.indexOf(redis));
+  assert.ok(steps.indexOf(redis) < steps.findIndex(step => step.name === 'Test'));
+});
+
 test('PowerShell installation is opt-in and follows SDK setup', () => {
   assert.equal(workflow.on.workflow_call.inputs['powershell-version'].default, '');
   assert.equal(workflow.on.workflow_call.inputs['powershell-version'].type, 'string');
