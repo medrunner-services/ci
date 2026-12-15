@@ -138,6 +138,7 @@ jobs:
 
       - name: Check stable release reachability
         id: backprop-preflight
+        continue-on-error: true
         if: >-
           ${{
             github.ref_name == inputs.release-ref-name &&
@@ -168,6 +169,8 @@ jobs:
           fi
 
       - name: Validate backpropagation credentials
+        id: backprop-credentials
+        continue-on-error: true
         if: ${{ steps.backprop-preflight.outputs.needed == 'true' }}
         env:
           APPROVE: ${{ inputs.backpropagation-approve }}
@@ -186,12 +189,16 @@ jobs:
           fi
 
       - name: Set up .NET for backpropagation
+        id: backprop-dotnet
+        continue-on-error: true
         if: ${{ steps.backprop-preflight.outputs.needed == 'true' }}
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 10.0.x
 
       - name: Install GitHub CLI for backpropagation
+        id: backprop-cli
+        continue-on-error: true
         if: ${{ steps.backprop-preflight.outputs.needed == 'true' }}
         shell: bash
         env:
@@ -221,6 +228,7 @@ jobs:
 
       - name: Resolve backpropagation version on restart
         id: backprop-version
+        continue-on-error: true
         if: ${{ steps.backprop-preflight.outputs.needed == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -243,6 +251,7 @@ jobs:
 
       - name: Backpropagate stable release history
         id: backpropagate
+        continue-on-error: true
         if: ${{ steps.backprop-preflight.outputs.needed == 'true' }}
         uses: ./.ci/medrunner-services-ci/.github/actions/release-backpropagation
         with:
@@ -261,12 +270,17 @@ jobs:
           NEW_VERSION: ${{ steps.semantic.outputs.new_release_version }}
           NEW_TAG: ${{ steps.semantic.outputs.new_release_git_tag }}
           NEW_CHANNEL: ${{ steps.semantic.outputs.new_release_channel }}
+          BACKPROP_FAILED: ${{ steps.backprop-preflight.outcome == 'failure' || steps.backprop-credentials.outcome == 'failure' || steps.backprop-dotnet.outcome == 'failure' || steps.backprop-cli.outcome == 'failure' || steps.backprop-version.outcome == 'failure' || steps.backpropagate.outcome == 'failure' }}
+          BACKPROP_OUTCOME: ${{ steps.backpropagate.outcome }}
           BACKPROP_NEEDED: ${{ steps.backprop-preflight.outputs.needed }}
           BACKPROP_REASON: ${{ steps.backprop-preflight.outputs.reason }}
           BACKPROP_PR_URL: ${{ steps.backpropagate.outputs.pr-url }}
           BACKPROP_PR_NUMBER: ${{ steps.backpropagate.outputs.pr-number }}
         shell: bash
         run: |
+          if [[ "$BACKPROP_FAILED" == true ]]; then
+            echo '::warning::Release succeeded, but stable backpropagation failed. Publication may continue; inspect this run and restart the stable workflow to retry.'
+          fi
           {
             echo '## Semantic release'
             echo
@@ -274,6 +288,8 @@ jobs:
             echo "- Version: \`${NEW_VERSION:-none}\`"
             echo "- Tag: \`${NEW_TAG:-none}\`"
             echo "- Channel: \`${NEW_CHANNEL:-none}\`"
+            echo "- Backpropagation attempted: ${BACKPROP_OUTCOME:-skipped}"
+            echo "- Backpropagation failed (non-blocking): ${BACKPROP_FAILED}"
             echo "- Stable backpropagation needed: \`${BACKPROP_NEEDED:-not-applicable}\`"
             echo "- Reachability: ${BACKPROP_REASON:-not-applicable}"
             echo "- Backpropagation PR: ${BACKPROP_PR_URL:-none} ${BACKPROP_PR_NUMBER:+(#$BACKPROP_PR_NUMBER)}"
