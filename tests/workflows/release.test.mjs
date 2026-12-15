@@ -65,3 +65,37 @@ test('stable reachability authenticates private Git fetches without persisting c
   assert.equal(git(source, 'rev-parse', 'origin/release/stable'), git(source, 'rev-parse', 'HEAD'));
   assert.equal(readFileSync(join(source, '.git/config'), 'utf8'), before);
 });
+
+test('restart recovers the published version only when its tag belongs to stable', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'backprop-restart-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe' });
+  git('init', '--initial-branch=main');
+  git('config', 'user.name', 'Workflow test');
+  git('config', 'user.email', 'workflow@example.invalid');
+  git('commit', '--allow-empty', '-m', 'feat: published release');
+  git('tag', 'v2.10.0');
+  git('update-ref', 'refs/remotes/origin/release/stable', 'HEAD');
+  git('checkout', '--orphan', 'unrelated');
+  git('commit', '--allow-empty', '-m', 'feat: unrelated release');
+  git('tag', 'v99.0.0');
+  const bin = join(root, 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), '#!/bin/sh\nprintf "%s\\n" "$FIXTURE_TAG"\n', { mode: 0o755 });
+  const workflow = parse(readFileSync(new URL('../../.github/workflows/wf-release-semantic.yml', import.meta.url), 'utf8'));
+  const step = workflow.jobs.release.steps.find(step => step.id === 'backprop-version');
+  const output = join(root, 'output');
+  const bash = process.platform === 'win32' ? 'C:/Program Files/Git/bin/bash.exe' : 'bash';
+  const run = overrides => execFileSync(bash, ['-c', step.run], { cwd: root, encoding: 'utf8', stdio: 'pipe', env: {
+    ...process.env, PATH: bin + ':' + process.env.PATH, GITHUB_OUTPUT: output, NEW_VERSION: '',
+    RELEASE_REF_NAME: 'release/stable', FIXTURE_TAG: 'v2.10.0', ...overrides,
+  }});
+  run({});
+  assert.equal(readFileSync(output, 'utf8'), 'version=2.10.0\n');
+  writeFileSync(output, '');
+  run({ NEW_VERSION: '2.11.0', FIXTURE_TAG: 'v99.0.0' });
+  assert.equal(readFileSync(output, 'utf8'), 'version=2.11.0\n');
+  writeFileSync(output, '');
+  assert.throws(() => run({ FIXTURE_TAG: 'v99.0.0' }), /not on the release branch/);
+  assert.equal(readFileSync(output, 'utf8'), '');
+});

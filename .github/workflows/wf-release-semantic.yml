@@ -140,7 +140,6 @@ jobs:
         id: backprop-preflight
         if: >-
           ${{
-            steps.semantic.outputs.new_release_published == 'true' &&
             github.ref_name == inputs.release-ref-name &&
             inputs.enable-backpropagation
           }}
@@ -192,12 +191,62 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
+      - name: Install GitHub CLI for backpropagation
+        if: ${{ steps.backprop-preflight.outputs.needed == 'true' }}
+        shell: bash
+        env:
+          GH_CLI_VERSION: 2.107.0
+        run: |
+          set -euo pipefail
+          if command -v gh >/dev/null 2>&1; then
+            gh --version
+            exit 0
+          fi
+          test "$RUNNER_OS" = Linux || { echo 'GitHub CLI installation requires a Linux runner.' >&2; exit 1; }
+          case "$RUNNER_ARCH" in
+            X64) arch=amd64; checksum=3ff57ee1d323cf8ccb836f8fa4e59b9490aec0ebf596478e90f2ddd796bbb270 ;;
+            ARM64) arch=arm64; checksum=2aa49071b5cc4665ae6f3af7d513f874fa9a648daf0aa4107f0630444ffbca1f ;;
+            *) echo "Unsupported runner architecture: $RUNNER_ARCH" >&2; exit 1 ;;
+          esac
+          directory=$(mktemp -d "$RUNNER_TEMP/gh-cli.XXXXXX")
+          archive="gh_${GH_CLI_VERSION}_linux_${arch}.tar.gz"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/cli/cli/releases/download/v${GH_CLI_VERSION}/${archive}" \
+            --output "$directory/$archive"
+          echo "$checksum  $directory/$archive" | sha256sum --check
+          tar -xzf "$directory/$archive" -C "$directory"
+          bin="$directory/gh_${GH_CLI_VERSION}_linux_${arch}/bin"
+          "$bin/gh" --version
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Resolve backpropagation version on restart
+        id: backprop-version
+        if: ${{ steps.backprop-preflight.outputs.needed == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW_VERSION: ${{ steps.semantic.outputs.new_release_version }}
+          RELEASE_REF_NAME: ${{ inputs.release-ref-name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$NEW_VERSION"
+          if [[ -z "$version" ]]; then
+            # semantic-release does not emit a new version when this release already exists.
+            tag=$(gh release view --json tagName --jq .tagName)
+            git merge-base --is-ancestor "$tag" "origin/$RELEASE_REF_NAME" || {
+              echo 'Latest published stable release is not on the release branch.' >&2
+              exit 1
+            }
+            version="${tag#v}"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Backpropagate stable release history
         id: backpropagate
         if: ${{ steps.backprop-preflight.outputs.needed == 'true' }}
         uses: ./.ci/medrunner-services-ci/.github/actions/release-backpropagation
         with:
-          new-version: ${{ steps.semantic.outputs.new_release_version }}
+          new-version: ${{ steps.backprop-version.outputs.version }}
           release-ref-name: ${{ inputs.release-ref-name }}
           default-branch: ${{ inputs.default-branch }}
           auto-merge: ${{ inputs.backpropagation-auto-merge }}
