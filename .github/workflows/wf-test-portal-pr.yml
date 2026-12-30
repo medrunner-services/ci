@@ -1,0 +1,56 @@
+name: Test portal pull request
+
+on:
+  workflow_call:
+    inputs:
+      pages-project:
+        required: true
+        type: string
+      private-packages:
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.x
+          package-manager-cache: false
+          registry-url: ${{ inputs.private-packages && 'https://npm.pkg.github.com' || 'https://registry.npmjs.org' }}
+          scope: ${{ inputs.private-packages && '@medrunner-services' || '' }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - name: Install locked dependencies
+        env:
+          NODE_AUTH_TOKEN: ${{ inputs.private-packages && github.token || '' }}
+        run: pnpm install --frozen-lockfile
+      - name: Check and test portal
+        run: |
+          pnpm run check
+          pnpm run test
+      - name: Validate production build
+        run: pnpm run build
+      - name: Build staging preview
+        env:
+          VITE_API_URL: https://api.medrunner.dev
+          VITE_API_AUTH_ENABLED: 'true'
+          VITE_CALLBACK_URL: https://pr-${{ github.event.pull_request.number }}.${{ inputs.pages-project }}.pages.dev
+          VITE_DISCORD_CLIENT_ID: ${{ vars.PREVIEW_DISCORD_CLIENT_ID }}
+        run: pnpm run build:staging
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: portal-preview-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
