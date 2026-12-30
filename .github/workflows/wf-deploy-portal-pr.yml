@@ -134,7 +134,7 @@ jobs:
             '{ref:$ref, environment:$env, auto_merge:false, required_contexts:[], transient_environment:true, production_environment:false}' |
             gh api "repos/$GITHUB_REPOSITORY/deployments" --input - --jq '.id')
           gh api "repos/$GITHUB_REPOSITORY/deployments/$deployment/statuses" \
-            -f state=success -f environment_url="$DEPLOYMENT_URL" \
+            -f state=success -f environment_url="$alias_url" \
             -f log_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
           marker='<!-- portal-pages-preview -->'
           body=$(printf "%s\n**Cloudflare Pages preview** for \`%s\`\n\n- [Exact deployment](%s)\n- [Latest preview for this PR](%s)" \
