@@ -52,7 +52,7 @@ jobs:
     timeout-minutes: 15
     concurrency:
       group: portal-preview-pr-${{ needs.find-preview.outputs.pr }}
-      queue: max
+      cancel-in-progress: false
     environment:
       name: deploy-cf-staging
       deployment: false
@@ -137,7 +137,7 @@ jobs:
             -f state=success -f environment_url="$DEPLOYMENT_URL" \
             -f log_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
           marker='<!-- portal-pages-preview -->'
-          body=$(printf '%s\n**Cloudflare Pages preview** for `%s`\n\n- [Exact deployment](%s)\n- [Latest preview for this PR](%s)' \
+          body=$(printf "%s\n**Cloudflare Pages preview** for \`%s\`\n\n- [Exact deployment](%s)\n- [Latest preview for this PR](%s)" \
             "$marker" "$HEAD_SHA" "$DEPLOYMENT_URL" "$alias_url")
           comment=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" |
             jq -sr --arg marker "$marker" '[.[][] | select(.user.login == "github-actions[bot]" and (.body | startswith($marker)))][-1].id // empty')
