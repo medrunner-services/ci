@@ -64,9 +64,20 @@ on:
         description: JSON array of mapped build variables that must be nonempty.
         type: string
         default: "[]"
+      posthog-sourcemaps:
+        description: Upload source maps from this build using POSTHOG_API_KEY, POSTHOG_PROJECT_ID and POSTHOG_HOST.
+        type: boolean
+        default: false
       wrangler-version:
         type: string
         default: 4.148.0
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        description: Cloudflare Pages deployment credential; an environment secret can override it.
+        required: false
+      POSTHOG_API_KEY:
+        description: Private service-account key for opted-in source-map uploads.
+        required: false
     outputs:
       deployment-url:
         value: ${{ jobs.deploy.outputs.deployment-url }}
@@ -251,7 +262,32 @@ jobs:
         env:
           PACKAGE_MANAGER: ${{ inputs.package-manager }}
           BUILD_SCRIPT: ${{ inputs.build-script }}
-        run: '"$PACKAGE_MANAGER" run "$BUILD_SCRIPT"'
+          POSTHOG_SOURCEMAPS: ${{ inputs.posthog-sourcemaps }}
+          POSTHOG_API_KEY: ${{ inputs.posthog-sourcemaps && secrets.POSTHOG_API_KEY || '' }}
+          POSTHOG_PROJECT_ID: ${{ inputs.posthog-sourcemaps && vars.POSTHOG_PROJECT_ID || '' }}
+          POSTHOG_HOST: ${{ inputs.posthog-sourcemaps && vars.POSTHOG_HOST || '' }}
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { spawnSync } from 'node:child_process';
+
+          if (process.env.POSTHOG_SOURCEMAPS === 'true') {
+            for (const name of ['POSTHOG_API_KEY', 'POSTHOG_PROJECT_ID', 'POSTHOG_HOST']) {
+              assert.ok(process.env[name]?.trim(), name + ' is required when posthog-sourcemaps is enabled');
+              assert.ok(!/[\r\n\0]/.test(process.env[name]), name + ' must be a single-line value');
+            }
+            assert.match(process.env.POSTHOG_PROJECT_ID, /^[1-9]\d*$/, 'POSTHOG_PROJECT_ID must be a positive numeric project ID');
+            const host = new URL(process.env.POSTHOG_HOST);
+            assert.ok(host.protocol === 'https:' && !host.username && !host.password, 'POSTHOG_HOST must be an HTTPS API host without credentials');
+          } else {
+            // Disabled callers must not pass upload credentials through to build scripts.
+            for (const name of ['POSTHOG_API_KEY', 'POSTHOG_PROJECT_ID', 'POSTHOG_HOST']) delete process.env[name];
+          }
+
+          const result = spawnSync(process.env.PACKAGE_MANAGER, ['run', process.env.BUILD_SCRIPT], { stdio: 'inherit' });
+          if (result.error) throw result.error;
+          process.exit(result.status ?? 1);
+          NODE
 
       - name: Prepare Wrangler
         id: source

@@ -169,3 +169,59 @@ test('nonrelease merges keep the reachable release version; production ignores p
     assert.equal(JSON.parse(readFileSync(join(root, 'package.json'))).version, version);
   }
 });
+
+
+function mockBuilder(root) {
+  const path = join(root, 'mock-builder');
+  writeFileSync(path, `#!${process.execPath}
+import { writeFileSync } from 'node:fs';
+writeFileSync('build-received.json', JSON.stringify({ args: process.argv.slice(2),
+  uploadKey: process.env.POSTHOG_API_KEY ?? null,
+  projectId: process.env.POSTHOG_PROJECT_ID ?? null,
+  host: process.env.POSTHOG_HOST ?? null }));
+process.exit(Number(process.env.MOCK_BUILD_EXIT ?? 0));
+`, { mode: 0o755 });
+  return path;
+}
+function uploadEnv(root, patch = {}) {
+  return { PACKAGE_MANAGER: mockBuilder(root), BUILD_SCRIPT: 'build:staging', POSTHOG_SOURCEMAPS: 'true',
+    POSTHOG_API_KEY: 'synthetic-private-upload-key', POSTHOG_PROJECT_ID: '12345', POSTHOG_HOST: 'https://eu.posthog.com', ...patch };
+}
+test('source-map credentials are opt-in and scoped to the build step, never the public environment', t => {
+  const workflow = parse(readFileSync(new URL('../../.github/workflows/wf-deploy-cloudflare-pages.yml', import.meta.url), 'utf8'));
+  assert.equal(workflow.on.workflow_call.inputs['posthog-sourcemaps'].default, false);
+  const credentialSteps = workflow.jobs.deploy.steps.filter(step => step.env?.POSTHOG_API_KEY);
+  assert.deepEqual(credentialSteps.map(step => step.name), ['Build']);
+  assert.match(credentialSteps[0].env.POSTHOG_API_KEY, /inputs.posthog-sourcemaps && secrets.POSTHOG_API_KEY/);
+  const root = fixture(t), result = runStep('Build', root, uploadEnv(root));
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(join(root, 'build-received.json'))), {
+    args: ['run', 'build:staging'], uploadKey: 'synthetic-private-upload-key', projectId: '12345', host: 'https://eu.posthog.com',
+  });
+  assert.equal(readFileSync(join(root, 'github-env'), 'utf8'), '');
+  assert.doesNotMatch(result.stdout + result.stderr, /synthetic-private-upload-key/);
+});
+test('disabled uploads strip credentials and preserve ordinary caller builds', t => {
+  const root = fixture(t), result = runStep('Build', root, uploadEnv(root, { POSTHOG_SOURCEMAPS: 'false' }));
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(join(root, 'build-received.json'))), {
+    args: ['run', 'build:staging'], uploadKey: null, projectId: null, host: null,
+  });
+});
+test('enabled uploads reject missing or malformed settings before starting the build', t => {
+  for (const patch of [
+    { POSTHOG_API_KEY: '' }, { POSTHOG_PROJECT_ID: '' }, { POSTHOG_HOST: '' },
+    { POSTHOG_PROJECT_ID: 'not-an-id' }, { POSTHOG_API_KEY: 'bad\nkey' },
+    { POSTHOG_HOST: 'http://eu.posthog.com' }, { POSTHOG_HOST: 'https://user:password@eu.posthog.com' },
+  ]) {
+    const root = fixture(t), result = runStep('Build', root, uploadEnv(root, patch));
+    assert.notEqual(result.status, 0);
+    assert.throws(() => readFileSync(join(root, 'build-received.json')));
+    assert.equal(readFileSync(join(root, 'github-env'), 'utf8'), '');
+    assert.doesNotMatch(result.stdout + result.stderr, /synthetic-private-upload-key|bad\nkey/);
+  }
+});
+test('build or source-map plugin failure prevents a successful build result', t => {
+  const root = fixture(t), result = runStep('Build', root, uploadEnv(root, { MOCK_BUILD_EXIT: '9' }));
+  assert.equal(result.status, 9);
+});
